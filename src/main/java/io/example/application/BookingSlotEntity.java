@@ -1,5 +1,7 @@
 package io.example.application;
 
+import static akka.Done.done;
+
 import akka.Done;
 import akka.javasdk.annotations.Component;
 import akka.javasdk.eventsourcedentity.EventSourcedEntity;
@@ -22,7 +24,20 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     }
 
     public Effect<Done> markSlotAvailable(Command.MarkSlotAvailable cmd) {
-        return effects().error("not yet implemented");
+        final var participantId = cmd.participant().id();
+        final var participantType = cmd.participant().participantType();
+
+        final var event =
+                new BookingEvent.ParticipantMarkedAvailable(
+                        entityId, participantId, participantType);
+
+        logger.info(
+                "Marking slot {} as available for participant {} of type {}",
+                entityId,
+                participantId,
+                participantType);
+
+        return effects().persist(event).thenReply(__ -> done());
     }
 
     public Effect<Done> unmarkSlotAvailable(Command.UnmarkSlotAvailable cmd) {
@@ -54,9 +69,10 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
 
     @Override
     public Timeslot applyEvent(BookingEvent event) {
-        // Supply your own implementation to update state based
-        // on the event
-        return currentState();
+        return switch (event) {
+            case BookingEvent.ParticipantMarkedAvailable e -> currentState().reserve(e);
+            default -> currentState();
+        };
     }
 
     public sealed interface Command {
