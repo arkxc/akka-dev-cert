@@ -39,7 +39,6 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     // `ParticipantCanceled` events
     public Effect<Done> cancelBooking(String bookingId) {
         return effects().error("not yet implemented");
-
     }
 
     public ReadOnlyEffect<Timeslot> getSlot() {
@@ -61,15 +60,12 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     }
 
     public sealed interface Command {
-        record MarkSlotAvailable(Participant participant) implements Command {
-        }
+        record MarkSlotAvailable(Participant participant) implements Command {}
 
-        record UnmarkSlotAvailable(Participant participant) implements Command {
-        }
+        record UnmarkSlotAvailable(Participant participant) implements Command {}
 
         record BookReservation(
                 String studentId, String aircraftId, String instructorId, String bookingId)
-                implements Command {
-        }
+                implements Command {}
     }
 }

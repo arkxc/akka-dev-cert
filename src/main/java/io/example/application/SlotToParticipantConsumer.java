@@ -35,8 +35,9 @@ public class SlotToParticipantConsumer extends Consumer {
         return switch (event) {
             case BookingEvent.ParticipantBooked evt -> evt.slotId() + "-" + evt.participantId();
             case BookingEvent.ParticipantUnmarkedAvailable evt ->
-                evt.slotId() + "-" + evt.participantId();
-            case BookingEvent.ParticipantMarkedAvailable evt -> evt.slotId() + "-" + evt.participantId();
+                    evt.slotId() + "-" + evt.participantId();
+            case BookingEvent.ParticipantMarkedAvailable evt ->
+                    evt.slotId() + "-" + evt.participantId();
             case BookingEvent.ParticipantCanceled evt -> evt.slotId() + "-" + evt.participantId();
         };
     }

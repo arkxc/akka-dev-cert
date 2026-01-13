@@ -28,7 +28,7 @@
           <java>
             <googleJavaFormat>
               <version>1.26.0</version>
-              <style>GOOGLE</style>
+              <style>AOSP</style>
             </googleJavaFormat>
           </java>
         </configuration>

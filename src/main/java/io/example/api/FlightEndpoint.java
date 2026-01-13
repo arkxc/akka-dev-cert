@@ -1,10 +1,5 @@
 package io.example.api;
 
-import java.util.Collections;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import akka.http.javadsl.model.HttpResponse;
 import akka.javasdk.annotations.Acl;
 import akka.javasdk.annotations.http.Delete;
@@ -18,6 +13,9 @@ import akka.javasdk.http.HttpResponses;
 import io.example.application.ParticipantSlotsView.SlotList;
 import io.example.domain.Participant.ParticipantType;
 import io.example.domain.Timeslot;
+import java.util.Collections;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Acl(allow = @Acl.Matcher(principal = Acl.Principal.INTERNET))
 @HttpEndpoint("/flight")
@@ -72,8 +70,7 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
 
         // Add entity state request
 
-        return new Timeslot(Collections.emptySet(),
-                Collections.emptySet());
+        return new Timeslot(Collections.emptySet(), Collections.emptySet());
     }
 
     // Indicates that the supplied participant is available for booking
@@ -83,7 +80,8 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
         ParticipantType participantType;
 
         try {
-            participantType = ParticipantType.valueOf(request.participantType().trim().toUpperCase());
+            participantType =
+                    ParticipantType.valueOf(request.participantType().trim().toUpperCase());
         } catch (IllegalArgumentException ex) {
             log.warn("Bad participant type {}", request.participantType());
             throw HttpException.badRequest("invalid participant type");
@@ -101,7 +99,8 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
     public HttpResponse unmarkAvailable(String slotId, AvailabilityRequest request) {
         ParticipantType participantType;
         try {
-            participantType = ParticipantType.valueOf(request.participantType().trim().toUpperCase());
+            participantType =
+                    ParticipantType.valueOf(request.participantType().trim().toUpperCase());
         } catch (IllegalArgumentException ex) {
             log.warn("Bad participant type {}", request.participantType());
             throw HttpException.badRequest("invalid participant type");
@@ -114,10 +113,8 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
 
     // Public API representation of a booking request
     public record BookingRequest(
-            String studentId, String aircraftId, String instructorId, String bookingId) {
-    }
+            String studentId, String aircraftId, String instructorId, String bookingId) {}
 
     // Public API representation of an availability mark/unmark request
-    public record AvailabilityRequest(String participantId, String participantType) {
-    }
+    public record AvailabilityRequest(String participantId, String participantType) {}
 }

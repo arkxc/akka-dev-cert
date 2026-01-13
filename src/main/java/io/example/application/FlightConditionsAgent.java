@@ -21,15 +21,17 @@ import akka.javasdk.annotations.FunctionTool;
 @Component(id = "flight-conditions-agent")
 public class FlightConditionsAgent extends Agent {
 
-    record ConditionsReport(String timeSlotId, Boolean meetsRequirements) {
-    }
+    record ConditionsReport(String timeSlotId, Boolean meetsRequirements) {}
 
-    private static final String SYSTEM_MESSAGE = """
+    private static final String SYSTEM_MESSAGE =
+            """
             You are an agent responsible for evaluating flight conditions...
-            """.stripIndent();
+            """
+                    .stripIndent();
 
     public Effect<ConditionsReport> query(String timeSlotId) {
-        return effects().systemMessage(SYSTEM_MESSAGE)
+        return effects()
+                .systemMessage(SYSTEM_MESSAGE)
                 .userMessage("Validate the conditions...")
                 .responseAs(ConditionsReport.class)
                 .thenReply();
@@ -42,7 +44,9 @@ public class FlightConditionsAgent extends Agent {
      * suitable weather
      * conditions and poor weather conditions from this tool function for testing.
      */
-    @FunctionTool(description = "Queries the weather conditions as they are forecasted based on the time slot ID of the training session booking")
+    @FunctionTool(
+            description =
+                    "Queries the weather conditions as they are forecasted based on the time slot ID of the training session booking")
     private String getWeatherForecast(String timeSlotId) {
         return "queried or mock weather conditions.";
     }
