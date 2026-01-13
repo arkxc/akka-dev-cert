@@ -24,6 +24,8 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     }
 
     public Effect<Done> markSlotAvailable(Command.MarkSlotAvailable cmd) {
+        // TODO: handle double-marking the slot
+
         final var participantId = cmd.participant().id();
         final var participantType = cmd.participant().participantType();
 
@@ -41,7 +43,22 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     }
 
     public Effect<Done> unmarkSlotAvailable(Command.UnmarkSlotAvailable cmd) {
-        return effects().error("not yet implemented");
+        // TODO: handle unmarking nonexistent slot
+
+        final var participantId = cmd.participant().id();
+        final var participantType = cmd.participant().participantType();
+
+        final var event =
+                new BookingEvent.ParticipantUnmarkedAvailable(
+                        entityId, participantId, participantType);
+
+        logger.info(
+                "Unmarking slot {} as available for participant {} of type {}",
+                entityId,
+                participantId,
+                participantType);
+
+        return effects().persist(event).thenReply(__ -> done());
     }
 
     // NOTE: booking a slot should produce 3
@@ -71,7 +88,12 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     public Timeslot applyEvent(BookingEvent event) {
         return switch (event) {
             case BookingEvent.ParticipantMarkedAvailable e -> currentState().reserve(e);
-            default -> currentState();
+            case BookingEvent.ParticipantUnmarkedAvailable e -> currentState().unreserve(e);
+            // TODO: implement
+            case BookingEvent.ParticipantBooked e ->
+                    throw new IllegalStateException("unimplemented");
+            case BookingEvent.ParticipantCanceled e ->
+                    throw new IllegalStateException("unimplemented");
         };
     }
 
