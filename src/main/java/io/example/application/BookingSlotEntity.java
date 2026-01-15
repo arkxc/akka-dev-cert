@@ -8,6 +8,7 @@ import akka.javasdk.eventsourcedentity.EventSourcedEntity;
 import akka.javasdk.eventsourcedentity.EventSourcedEntityContext;
 import io.example.domain.BookingEvent;
 import io.example.domain.Participant;
+import io.example.domain.Participant.ParticipantType;
 import io.example.domain.Timeslot;
 import java.util.HashSet;
 import org.slf4j.Logger;
@@ -34,7 +35,7 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
                         entityId, participantId, participantType);
 
         logger.info(
-                "Marking slot {} as available for participant {} of type {}",
+                "Marking slot '{}' as available for participant '{}' of type {}",
                 entityId,
                 participantId,
                 participantType);
@@ -53,7 +54,7 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
                         entityId, participantId, participantType);
 
         logger.info(
-                "Unmarking slot {} as available for participant {} of type {}",
+                "Unmarking slot '{}' as available for participant '{}' of type {}",
                 entityId,
                 participantId,
                 participantType);
@@ -64,7 +65,38 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     // NOTE: booking a slot should produce 3
     // `ParticipantBooked` events
     public Effect<Done> bookSlot(Command.BookReservation cmd) {
-        return effects().error("not yet implemented");
+        final var slot = currentState();
+
+        final var bookingId = cmd.bookingId();
+
+        final var studentId = cmd.studentId();
+        final var aircraftId = cmd.aircraftId();
+        final var instructorId = cmd.instructorId();
+
+        if (!slot.findBooking(bookingId).isEmpty()) {
+            final var error =
+                    "Booking '%s' already exists for slot '%s'".formatted(bookingId, entityId);
+
+            return effects().error(error);
+        }
+
+        if (!slot.isBookable(studentId, aircraftId, instructorId)) {
+            final var error =
+                    "Slot '%s' is not bookable for student '%s', aircraft '%s' and instructor '%s'"
+                            .formatted(entityId, studentId, aircraftId, instructorId);
+
+            return effects().error(error);
+        }
+
+        return effects()
+                .persist(
+                        new BookingEvent.ParticipantBooked(
+                                entityId, studentId, ParticipantType.STUDENT, bookingId),
+                        new BookingEvent.ParticipantBooked(
+                                entityId, aircraftId, ParticipantType.AIRCRAFT, bookingId),
+                        new BookingEvent.ParticipantBooked(
+                                entityId, instructorId, ParticipantType.INSTRUCTOR, bookingId))
+                .thenReply(__ -> done());
     }
 
     // NOTE: canceling a booking should produce 3
@@ -89,9 +121,8 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
         return switch (event) {
             case BookingEvent.ParticipantMarkedAvailable e -> currentState().reserve(e);
             case BookingEvent.ParticipantUnmarkedAvailable e -> currentState().unreserve(e);
+            case BookingEvent.ParticipantBooked e -> currentState().book(e);
             // TODO: implement
-            case BookingEvent.ParticipantBooked e ->
-                    throw new IllegalStateException("unimplemented");
             case BookingEvent.ParticipantCanceled e ->
                     throw new IllegalStateException("unimplemented");
         };
