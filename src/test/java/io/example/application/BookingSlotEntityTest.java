@@ -381,4 +381,68 @@ class BookingSlotEntityTest {
 
         assertEquals(0, result.getAllEvents().size(), "No events should be emitted on failure");
     }
+
+    @Test
+    void testGetSlotReturnsEmptyState() {
+        final var slotId = "2026-01-20-23";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var result = testKit.method(BookingSlotEntity::getSlot).invoke();
+        final var slot = result.getReply();
+
+        assertNotNull(slot);
+        assertEquals(0, slot.available().size());
+        assertEquals(0, slot.bookings().size());
+    }
+
+    @Test
+    void testGetSlotReturnsAvailableParticipants() {
+        final var slotId = "2026-01-20-24";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var student = new Participant("student", ParticipantType.STUDENT);
+        final var instructor = new Participant("instructor", ParticipantType.INSTRUCTOR);
+
+        final var markSlotAvailable = testKit.method(BookingSlotEntity::markSlotAvailable);
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(student));
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(instructor));
+
+        final var result = testKit.method(BookingSlotEntity::getSlot).invoke();
+        final var slot = result.getReply();
+
+        assertNotNull(slot);
+        assertEquals(2, slot.available().size());
+        assertTrue(slot.isWaiting(student.id(), ParticipantType.STUDENT));
+        assertTrue(slot.isWaiting(instructor.id(), ParticipantType.INSTRUCTOR));
+        assertEquals(0, slot.bookings().size());
+    }
+
+    @Test
+    void testGetSlotReturnsBookings() {
+        final var slotId = "2026-01-20-25";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var student = new Participant("student", ParticipantType.STUDENT);
+        final var instructor = new Participant("instructor", ParticipantType.INSTRUCTOR);
+        final var aircraft = new Participant("aircraft", ParticipantType.AIRCRAFT);
+
+        final var markSlotAvailable = testKit.method(BookingSlotEntity::markSlotAvailable);
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(student));
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(instructor));
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(aircraft));
+
+        final var bookingId = "booking-1";
+        final var bookCmd =
+                new Command.BookReservation(
+                        student.id(), aircraft.id(), instructor.id(), bookingId);
+        testKit.method(BookingSlotEntity::bookSlot).invoke(bookCmd);
+
+        final var result = testKit.method(BookingSlotEntity::getSlot).invoke();
+        final var slot = result.getReply();
+
+        assertNotNull(slot);
+        assertEquals(0, slot.available().size());
+        assertEquals(3, slot.bookings().size());
+        assertEquals(3, slot.findBooking(bookingId).size());
+    }
 }
