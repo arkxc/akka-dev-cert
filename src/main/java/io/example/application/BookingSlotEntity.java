@@ -11,6 +11,7 @@ import io.example.domain.Participant;
 import io.example.domain.Participant.ParticipantType;
 import io.example.domain.Timeslot;
 import java.util.HashSet;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -88,21 +89,45 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
             return effects().error(error);
         }
 
-        return effects()
-                .persist(
+        final var events =
+                List.of(
                         new BookingEvent.ParticipantBooked(
                                 entityId, studentId, ParticipantType.STUDENT, bookingId),
                         new BookingEvent.ParticipantBooked(
                                 entityId, aircraftId, ParticipantType.AIRCRAFT, bookingId),
                         new BookingEvent.ParticipantBooked(
-                                entityId, instructorId, ParticipantType.INSTRUCTOR, bookingId))
-                .thenReply(__ -> done());
+                                entityId, instructorId, ParticipantType.INSTRUCTOR, bookingId));
+
+        logger.info("Creating booking '{}' for slot '{}'", bookingId, entityId);
+
+        return effects().persistAll(events).thenReply(__ -> done());
     }
 
     // NOTE: canceling a booking should produce 3
     // `ParticipantCanceled` events
     public Effect<Done> cancelBooking(String bookingId) {
-        return effects().error("not yet implemented");
+        final var slot = currentState();
+        final var bookings = slot.findBooking(bookingId);
+
+        if (bookings.isEmpty()) {
+            final var error = "Booking '%s' not found for slot '%s'".formatted(bookingId, entityId);
+            return effects().error(error);
+        }
+
+        final var events =
+                bookings.stream()
+                        .map(
+                                b ->
+                                        new BookingEvent.ParticipantCanceled(
+                                                entityId,
+                                                b.participant().id(),
+                                                b.participant().participantType(),
+                                                bookingId))
+                        .toList();
+
+        logger.info("Canceling booking '{}' for slot '{}'", bookingId, entityId);
+
+        return effects().persistAll(events).thenReply(__ -> done());
     }
 
     public ReadOnlyEffect<Timeslot> getSlot() {
@@ -122,9 +147,7 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
             case BookingEvent.ParticipantMarkedAvailable e -> currentState().reserve(e);
             case BookingEvent.ParticipantUnmarkedAvailable e -> currentState().unreserve(e);
             case BookingEvent.ParticipantBooked e -> currentState().book(e);
-            // TODO: implement
-            case BookingEvent.ParticipantCanceled e ->
-                    throw new IllegalStateException("unimplemented");
+            case BookingEvent.ParticipantCanceled e -> currentState().cancelBooking(e.bookingId());
         };
     }
 

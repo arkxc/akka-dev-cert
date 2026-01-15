@@ -283,4 +283,102 @@ class BookingSlotEntityTest {
                 result.getError().contains("already exists"),
                 "Error should indicate booking already exists");
     }
+
+    @Test
+    void testCancelBookingEmitsThreeEvents() {
+        final var slotId = "2026-01-20-20";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var student = new Participant("student", ParticipantType.STUDENT);
+        final var instructor = new Participant("instructor", ParticipantType.INSTRUCTOR);
+        final var aircraft = new Participant("aircraft", ParticipantType.AIRCRAFT);
+
+        final var markSlotAvailable = testKit.method(BookingSlotEntity::markSlotAvailable);
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(student));
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(instructor));
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(aircraft));
+
+        final var bookingId = "booking-1";
+        final var bookCmd =
+                new Command.BookReservation(
+                        student.id(), aircraft.id(), instructor.id(), bookingId);
+        testKit.method(BookingSlotEntity::bookSlot).invoke(bookCmd);
+
+        final var result = testKit.method(BookingSlotEntity::cancelBooking).invoke(bookingId);
+        assertEquals(done(), result.getReply());
+
+        final var rawEvents = result.getAllEvents();
+        assertEquals(3, rawEvents.size());
+        assertTrue(rawEvents.stream().allMatch(e -> e instanceof BookingEvent.ParticipantCanceled));
+
+        final var eventsByParticipant =
+                rawEvents.stream()
+                        .map(e -> (BookingEvent.ParticipantCanceled) e)
+                        .collect(
+                                Collectors.toUnmodifiableMap(
+                                        BookingEvent.ParticipantCanceled::participantId,
+                                        Function.identity()));
+
+        final var studentEvent = eventsByParticipant.get(student.id());
+        assertEquals(slotId, studentEvent.slotId());
+        assertEquals(ParticipantType.STUDENT, studentEvent.participantType());
+        assertEquals(bookingId, studentEvent.bookingId());
+
+        final var aircraftEvent = eventsByParticipant.get(aircraft.id());
+        assertEquals(slotId, aircraftEvent.slotId());
+        assertEquals(ParticipantType.AIRCRAFT, aircraftEvent.participantType());
+        assertEquals(bookingId, aircraftEvent.bookingId());
+
+        final var instructorEvent = eventsByParticipant.get(instructor.id());
+        assertEquals(slotId, instructorEvent.slotId());
+        assertEquals(ParticipantType.INSTRUCTOR, instructorEvent.participantType());
+        assertEquals(bookingId, instructorEvent.bookingId());
+    }
+
+    @Test
+    void testCancelBookingUpdatesState() {
+        final var slotId = "2026-01-20-21";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var student = new Participant("student", ParticipantType.STUDENT);
+        final var instructor = new Participant("instructor", ParticipantType.INSTRUCTOR);
+        final var aircraft = new Participant("aircraft", ParticipantType.AIRCRAFT);
+
+        final var markSlotAvailable = testKit.method(BookingSlotEntity::markSlotAvailable);
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(student));
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(instructor));
+        markSlotAvailable.invoke(new Command.MarkSlotAvailable(aircraft));
+
+        final var bookingId = "booking-1";
+        final var bookCmd =
+                new Command.BookReservation(
+                        student.id(), aircraft.id(), instructor.id(), bookingId);
+        testKit.method(BookingSlotEntity::bookSlot).invoke(bookCmd);
+
+        final var result = testKit.method(BookingSlotEntity::cancelBooking).invoke(bookingId);
+        final var slot = (Timeslot) result.getUpdatedState();
+        assertNotNull(slot);
+
+        final var bookings = slot.findBooking(bookingId);
+        assertEquals(0, bookings.size(), "Booking should be removed");
+
+        assertFalse(slot.isWaiting(student.id(), ParticipantType.STUDENT));
+        assertFalse(slot.isWaiting(instructor.id(), ParticipantType.INSTRUCTOR));
+        assertFalse(slot.isWaiting(aircraft.id(), ParticipantType.AIRCRAFT));
+    }
+
+    @Test
+    void testCancelBookingFailsWhenNotFound() {
+        final var slotId = "2026-01-20-22";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var result =
+                testKit.method(BookingSlotEntity::cancelBooking).invoke("nonexistent-booking");
+
+        assertTrue(result.isError(), "Cancellation should fail");
+        assertTrue(
+                result.getError().contains("not found"), "Error should indicate booking not found");
+
+        assertEquals(0, result.getAllEvents().size(), "No events should be emitted on failure");
+    }
 }
