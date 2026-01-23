@@ -23,8 +23,71 @@ public class SlotToParticipantConsumer extends Consumer {
     }
 
     public Effect onEvent(BookingEvent event) {
-        // Supply your own implementation
-        return effects().done();
+        final var participantSlotClient = client.forEventSourcedEntity(participantSlotId(event));
+
+        return switch (event) {
+            case BookingEvent.ParticipantMarkedAvailable e -> {
+                logger.info(
+                        "Processing ParticipantMarkedAvailable event for slot '{}', participant '{}', type {}",
+                        e.slotId(),
+                        e.participantId(),
+                        e.participantType());
+
+                final var cmd =
+                        new ParticipantSlotEntity.Commands.MarkAvailable(
+                                e.slotId(), e.participantId(), e.participantType());
+
+                participantSlotClient.method(ParticipantSlotEntity::markAvailable).invoke(cmd);
+                yield effects().done();
+            }
+
+            case BookingEvent.ParticipantUnmarkedAvailable e -> {
+                logger.info(
+                        "Processing ParticipantUnmarkedAvailable event for slot '{}', participant '{}', type {}",
+                        e.slotId(),
+                        e.participantId(),
+                        e.participantType());
+
+                final var cmd =
+                        new ParticipantSlotEntity.Commands.UnmarkAvailable(
+                                e.slotId(), e.participantId(), e.participantType());
+
+                participantSlotClient.method(ParticipantSlotEntity::unmarkAvailable).invoke(cmd);
+                yield effects().done();
+            }
+
+            case BookingEvent.ParticipantBooked e -> {
+                logger.info(
+                        "Processing ParticipantBooked event for slot '{}', participant '{}', type {}, booking '{}'",
+                        e.slotId(),
+                        e.participantId(),
+                        e.participantType(),
+                        e.bookingId());
+
+                final var cmd =
+                        new ParticipantSlotEntity.Commands.Book(
+                                e.slotId(), e.participantId(), e.participantType(), e.bookingId());
+
+                participantSlotClient.method(ParticipantSlotEntity::book).invoke(cmd);
+                yield effects().done();
+            }
+
+            case BookingEvent.ParticipantCanceled e -> {
+                logger.info(
+                        "Processing ParticipantCanceled event for slot '{}', participant '{}', type {}, booking '{}'",
+                        e.slotId(),
+                        e.participantId(),
+                        e.participantType(),
+                        e.bookingId());
+
+                final var cmd =
+                        new ParticipantSlotEntity.Commands.Cancel(
+                                e.slotId(), e.participantId(), e.participantType(), e.bookingId());
+
+                participantSlotClient.method(ParticipantSlotEntity::cancel).invoke(cmd);
+                yield effects().done();
+            }
+        };
     }
 
     // Participant slots are keyed by a derived key made up of
