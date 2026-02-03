@@ -10,10 +10,14 @@ import akka.javasdk.client.ComponentClient;
 import akka.javasdk.http.AbstractHttpEndpoint;
 import akka.javasdk.http.HttpException;
 import akka.javasdk.http.HttpResponses;
+import io.example.application.BookingSlotEntity;
+import io.example.application.FlightConditionsAgent;
+import io.example.application.ParticipantSlotsView;
 import io.example.application.ParticipantSlotsView.SlotList;
+import io.example.domain.Participant;
 import io.example.domain.Participant.ParticipantType;
 import io.example.domain.Timeslot;
-import java.util.Collections;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,10 +39,32 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
     public HttpResponse createBooking(String slotId, BookingRequest request) {
         log.info("Creating booking for slot {}: {}", slotId, request);
 
-        // Implementation here
+        final var flightConditions =
+                componentClient
+                        .forAgent()
+                        .inSession(UUID.randomUUID().toString())
+                        .method(FlightConditionsAgent::query)
+                        .invoke(slotId);
 
-        // Make sure to get a flight conditions report from the AI agent and use that
-        // to decide if the booking can be created
+        if (!flightConditions.meetsRequirements()) {
+            final var error =
+                    "The time slot '%s' does not meet the requirements for flying"
+                            .formatted(slotId);
+            log.warn(error);
+            return HttpResponses.badRequest(error);
+        }
+
+        final var reservation =
+                new BookingSlotEntity.Command.BookReservation(
+                        request.studentId(),
+                        request.aircraftId(),
+                        request.instructorId(),
+                        request.bookingId());
+
+        componentClient
+                .forEventSourcedEntity(slotId)
+                .method(BookingSlotEntity::bookSlot)
+                .invoke(reservation);
 
         return HttpResponses.created();
     }
@@ -49,7 +75,10 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
     public HttpResponse cancelBooking(String slotId, String bookingId) {
         log.info("Canceling booking id {}", bookingId);
 
-        // Add booking cancellation code
+        componentClient
+                .forEventSourcedEntity(slotId)
+                .method(BookingSlotEntity::cancelBooking)
+                .invoke(bookingId);
 
         return HttpResponses.ok();
     }
@@ -58,19 +87,21 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
     // Used to retrieve bookings and slots in which the participant is available
     @Get("/slots/{participantId}/{status}")
     public SlotList slotsByStatus(String participantId, String status) {
+        final var input = new ParticipantSlotsView.ParticipantStatusInput(participantId, status);
 
-        // Add view query
-
-        return new SlotList(Collections.emptyList());
+        return componentClient
+                .forView()
+                .method(ParticipantSlotsView::getSlotsByParticipantAndStatus)
+                .invoke(input);
     }
 
     // Returns the internal availability state for a given slot
     @Get("/availability/{slotId}")
     public Timeslot getSlot(String slotId) {
-
-        // Add entity state request
-
-        return new Timeslot(Collections.emptySet(), Collections.emptySet());
+        return componentClient
+                .forEventSourcedEntity(slotId)
+                .method(BookingSlotEntity::getSlot)
+                .invoke();
     }
 
     // Indicates that the supplied participant is available for booking
@@ -89,7 +120,12 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
 
         log.info("Marking timeslot available for entity {}", slotId);
 
-        // Add entity client to mark slot available
+        final var participant = new Participant(request.participantId(), participantType);
+
+        componentClient
+                .forEventSourcedEntity(slotId)
+                .method(BookingSlotEntity::markSlotAvailable)
+                .invoke(new BookingSlotEntity.Command.MarkSlotAvailable(participant));
 
         return HttpResponses.ok();
     }
@@ -106,7 +142,12 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
             throw HttpException.badRequest("invalid participant type");
         }
 
-        // Add codce to unmark slot as available
+        final var participant = new Participant(request.participantId(), participantType);
+
+        componentClient
+                .forEventSourcedEntity(slotId)
+                .method(BookingSlotEntity::unmarkSlotAvailable)
+                .invoke(new BookingSlotEntity.Command.UnmarkSlotAvailable(participant));
 
         return HttpResponses.ok();
     }

@@ -57,7 +57,7 @@ public class FlightConditionsAgent extends Agent {
                     "Dust storm warning, visibility near zero, winds 56 km/h from southwest",
                     "Heavy snowfall, blizzard, winds 64 km/h, visibility less than 400 meters");
 
-    record ConditionsReport(String timeSlotId, Boolean meetsRequirements) {}
+    public record ConditionsReport(String timeSlotId, Boolean meetsRequirements) {}
 
     private static final String SYSTEM_MESSAGE =
             """
