@@ -17,8 +17,6 @@ public class ParticipantSlotEntity
     private static final Logger logger = LoggerFactory.getLogger(ParticipantSlotEntity.class);
 
     public Effect<Done> unmarkAvailable(Commands.UnmarkAvailable unmark) {
-        // TODO: handle unmarking nonexistent slot
-
         final var slotId = unmark.slotId();
         final var participantId = unmark.participantId();
         final var participantType = unmark.participantType();
@@ -35,8 +33,6 @@ public class ParticipantSlotEntity
     }
 
     public Effect<Done> markAvailable(Commands.MarkAvailable mark) {
-        // TODO: handle double-marking the slot
-
         final var slotId = mark.slotId();
         final var participantId = mark.participantId();
         final var participantType = mark.participantType();

@@ -3,9 +3,10 @@ package io.example.application;
 import akka.javasdk.agent.Agent;
 import akka.javasdk.annotations.Component;
 import akka.javasdk.annotations.FunctionTool;
+import io.example.utils.TimeSlotIdUtils;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Random;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,8 +29,8 @@ public class FlightConditionsAgent extends Agent {
 
     private static final Logger logger = LoggerFactory.getLogger(FlightConditionsAgent.class);
 
-    private static final Pattern TIME_SLOT_ID_REGEX =
-            Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})-(\\d{2})");
+    private static final String FAR_FUTURE_FORECAST =
+            "Weather forecast unavailable: time slot is too far in the future to predict.";
 
     private static final List<String> GOOD_FORECASTS =
             List.of(
@@ -83,9 +84,12 @@ public class FlightConditionsAgent extends Agent {
               4. The conditions are perfect if the visibility is good, it's around noon,
                  and it's generally sunny without any wind, clouds, rain, etc.
               5. Tolerate some imperfect conditions like partial cloudiness or light wind.
-              6. If the weather data is unavailable for some reason e.g. weather service down,
-                 then ASSUME that the time slot does not meet the requirements.
-              7. If you're unsure about the result or some rules above produce conflicting results,
+              6. If the weather forecast indicates that the slot is too far in the future
+                 to predict conditions, then CONDITIONALLY APPROVE (meetsRequirements: true),
+                 as conditions cannot be assessed yet.
+              7. If the weather data is unavailable for any other reason (e.g. weather service
+                 down, invalid slot ID), then ASSUME that the time slot does not meet the requirements.
+              8. If you're unsure about the result or some rules above produce conflicting results,
                  then ASSUME that the time slot does not meet the requirements.
 
             **INPUT FORMAT**
@@ -114,7 +118,7 @@ public class FlightConditionsAgent extends Agent {
                     .stripIndent();
 
     public Effect<ConditionsReport> query(String timeSlotId) {
-        if (!TIME_SLOT_ID_REGEX.matcher(timeSlotId).matches()) {
+        if (!TimeSlotIdUtils.isValid(timeSlotId)) {
             return effects().error("Invalid time slot format");
         }
 
@@ -136,15 +140,19 @@ public class FlightConditionsAgent extends Agent {
             description =
                     "Queries the weather conditions as they are forecasted based on the time slot ID of the training session booking")
     private String getWeatherForecast(String timeSlotId) {
-        final var timeSlotMatcher = TIME_SLOT_ID_REGEX.matcher(timeSlotId);
-        if (!timeSlotMatcher.matches()) {
+        if (!TimeSlotIdUtils.isValid(timeSlotId)) {
             logger.error("LLM provided the invalid time slot ID: '{}'", timeSlotId);
             return "Weather data unavailable due to the invalid time slot ID.";
         }
 
-        // NOTE: parsing is safe due to numerical patterns:
-        final var day = Integer.parseInt(timeSlotMatcher.group(3));
-        final var hour = Integer.parseInt(timeSlotMatcher.group(4));
+        final var slotStart = TimeSlotIdUtils.startedAt(timeSlotId);
+        if (slotStart.isAfter(LocalDateTime.now().plusDays(7))) {
+            logger.info("Slot '{}' is too far in the future for a weather forecast", timeSlotId);
+            return FAR_FUTURE_FORECAST;
+        }
+
+        final var day = slotStart.getDayOfMonth();
+        final var hour = slotStart.getHour();
 
         // only even days between 8 and 16 are suitable for flying
         final var isGoodWeather = (day % 2 == 0) && (8 <= hour && hour <= 16);

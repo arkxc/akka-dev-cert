@@ -17,7 +17,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testMarkSlotAvailable() {
-        final var slotId = "2026-01-20-10";
+        final var slotId = "2027-01-20-10";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var participant = new Participant("alice", ParticipantType.STUDENT);
@@ -34,7 +34,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testMarkSlotAvailableUpdatesState() {
-        final var slotId = "2026-01-20-11";
+        final var slotId = "2027-01-20-11";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var participant = new Participant("bob", ParticipantType.INSTRUCTOR);
@@ -52,7 +52,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testMarkMultipleParticipantsAvailable() {
-        final var slotId = "2026-01-20-12";
+        final var slotId = "2027-01-20-12";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student = new Participant("student", ParticipantType.STUDENT);
@@ -76,12 +76,16 @@ class BookingSlotEntityTest {
 
     @Test
     void testUnmarkSlotAvailable() {
-        final var slotId = "2026-01-20-13";
+        final var slotId = "2027-01-20-13";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var participant = new Participant("alice", ParticipantType.AIRCRAFT);
-        final var cmd = new Command.UnmarkSlotAvailable(participant);
 
+        // First mark available, then unmark
+        testKit.method(BookingSlotEntity::markSlotAvailable)
+                .invoke(new Command.MarkSlotAvailable(participant));
+
+        final var cmd = new Command.UnmarkSlotAvailable(participant);
         final var result = testKit.method(BookingSlotEntity::unmarkSlotAvailable).invoke(cmd);
         assertEquals(done(), result.getReply());
 
@@ -94,7 +98,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testUnmarkSlotAvailableUpdatesState() {
-        final var slotId = "2026-01-20-14";
+        final var slotId = "2027-01-20-14";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var participant = new Participant("bob", ParticipantType.INSTRUCTOR);
@@ -116,7 +120,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testUnmarkOneOfMultipleParticipants() {
-        final var slotId = "2026-01-20-15";
+        final var slotId = "2027-01-20-15";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student = new Participant("student", ParticipantType.STUDENT);
@@ -144,7 +148,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testBookSlotEmitsThreeEvents() {
-        final var slotId = "2026-01-20-16";
+        final var slotId = "2027-01-20-16";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student = new Participant("student", ParticipantType.STUDENT);
@@ -194,7 +198,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testBookSlotUpdatesState() {
-        final var slotId = "2026-01-20-17";
+        final var slotId = "2027-01-20-17";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student = new Participant("student", ParticipantType.STUDENT);
@@ -225,7 +229,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testBookSlotFailsWhenParticipantsNotAvailable() {
-        final var slotId = "2026-01-20-18";
+        final var slotId = "2027-01-20-18";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student = new Participant("student", ParticipantType.STUDENT);
@@ -247,7 +251,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testBookSlotFailsWithDuplicateBookingId() {
-        final var slotId = "2026-01-20-19";
+        final var slotId = "2027-01-20-19";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student1 = new Participant("student-1", ParticipantType.STUDENT);
@@ -286,7 +290,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testCancelBookingEmitsThreeEvents() {
-        final var slotId = "2026-01-20-20";
+        final var slotId = "2027-01-20-20";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student = new Participant("student", ParticipantType.STUDENT);
@@ -337,7 +341,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testCancelBookingUpdatesState() {
-        final var slotId = "2026-01-20-21";
+        final var slotId = "2027-01-20-21";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student = new Participant("student", ParticipantType.STUDENT);
@@ -369,7 +373,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testCancelBookingFailsWhenNotFound() {
-        final var slotId = "2026-01-20-22";
+        final var slotId = "2027-01-20-22";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var result =
@@ -383,8 +387,72 @@ class BookingSlotEntityTest {
     }
 
     @Test
+    void testMarkSlotAvailableRejectsPastSlot() {
+        final var slotId = "2020-01-01-10";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var participant = new Participant("alice", ParticipantType.STUDENT);
+        final var cmd = new Command.MarkSlotAvailable(participant);
+
+        final var result = testKit.method(BookingSlotEntity::markSlotAvailable).invoke(cmd);
+
+        assertTrue(result.isError());
+        assertTrue(result.getError().contains("in the past"));
+        assertEquals(0, result.getAllEvents().size(), "No events should be emitted");
+    }
+
+    @Test
+    void testBookSlotRejectsPastSlot() {
+        final var slotId = "2020-01-01-10";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var cmd =
+                new Command.BookReservation("student", "aircraft", "instructor", "booking-1");
+
+        final var result = testKit.method(BookingSlotEntity::bookSlot).invoke(cmd);
+
+        assertTrue(result.isError());
+        assertTrue(result.getError().contains("in the past"));
+        assertEquals(0, result.getAllEvents().size(), "No events should be emitted");
+    }
+
+    @Test
+    void testMarkSlotAvailableIdempotent() {
+        final var slotId = "2027-01-20-10";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var participant = new Participant("alice", ParticipantType.STUDENT);
+        final var cmd = new Command.MarkSlotAvailable(participant);
+
+        final var markSlotAvailable = testKit.method(BookingSlotEntity::markSlotAvailable);
+        markSlotAvailable.invoke(cmd);
+
+        final var result = markSlotAvailable.invoke(cmd);
+
+        assertEquals(done(), result.getReply());
+        assertEquals(0, result.getAllEvents().size(), "No duplicate event should be emitted");
+    }
+
+    @Test
+    void testUnmarkSlotAvailableIdempotent() {
+        final var slotId = "2027-01-20-10";
+        final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
+
+        final var participant = new Participant("alice", ParticipantType.STUDENT);
+        final var cmd = new Command.UnmarkSlotAvailable(participant);
+
+        final var result = testKit.method(BookingSlotEntity::unmarkSlotAvailable).invoke(cmd);
+
+        assertEquals(done(), result.getReply());
+        assertEquals(
+                0,
+                result.getAllEvents().size(),
+                "No event should be emitted for non-available participant");
+    }
+
+    @Test
     void testGetSlotReturnsEmptyState() {
-        final var slotId = "2026-01-20-23";
+        final var slotId = "2027-01-20-23";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var result = testKit.method(BookingSlotEntity::getSlot).invoke();
@@ -397,7 +465,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testGetSlotReturnsAvailableParticipants() {
-        final var slotId = "2026-01-20-24";
+        final var slotId = "2027-01-21-08";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student = new Participant("student", ParticipantType.STUDENT);
@@ -419,7 +487,7 @@ class BookingSlotEntityTest {
 
     @Test
     void testGetSlotReturnsBookings() {
-        final var slotId = "2026-01-20-25";
+        final var slotId = "2027-01-21-09";
         final var testKit = EventSourcedTestKit.of(slotId, BookingSlotEntity::new);
 
         final var student = new Participant("student", ParticipantType.STUDENT);

@@ -17,6 +17,8 @@ import io.example.application.ParticipantSlotsView.SlotList;
 import io.example.domain.Participant;
 import io.example.domain.Participant.ParticipantType;
 import io.example.domain.Timeslot;
+import io.example.utils.TimeSlotIdUtils;
+import java.time.LocalDateTime;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,6 +39,8 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
     // "available" at the time of booking.
     @Post("/bookings/{slotId}")
     public HttpResponse createBooking(String slotId, BookingRequest request) {
+        validateTimeSlotId(slotId, false);
+
         log.info("Creating booking for slot {}: {}", slotId, request);
 
         final var flightConditions =
@@ -73,6 +77,8 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
     // ID and the booking ID are required.
     @Delete("/bookings/{slotId}/{bookingId}")
     public HttpResponse cancelBooking(String slotId, String bookingId) {
+        validateTimeSlotId(slotId, true);
+
         log.info("Canceling booking id {}", bookingId);
 
         componentClient
@@ -98,6 +104,8 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
     // Returns the internal availability state for a given slot
     @Get("/availability/{slotId}")
     public Timeslot getSlot(String slotId) {
+        validateTimeSlotId(slotId, true);
+
         return componentClient
                 .forEventSourcedEntity(slotId)
                 .method(BookingSlotEntity::getSlot)
@@ -108,6 +116,8 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
     // within the indicated time slot
     @Post("/availability/{slotId}")
     public HttpResponse markAvailable(String slotId, AvailabilityRequest request) {
+        validateTimeSlotId(slotId, false);
+
         ParticipantType participantType;
 
         try {
@@ -133,6 +143,8 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
     // Unmarks a slot as available for the given participant.
     @Delete("/availability/{slotId}")
     public HttpResponse unmarkAvailable(String slotId, AvailabilityRequest request) {
+        validateTimeSlotId(slotId, true);
+
         ParticipantType participantType;
         try {
             participantType =
@@ -158,4 +170,14 @@ public class FlightEndpoint extends AbstractHttpEndpoint {
 
     // Public API representation of an availability mark/unmark request
     public record AvailabilityRequest(String participantId, String participantType) {}
+
+    private void validateTimeSlotId(String timeSlotId, boolean allowPastSlot) {
+        if (!TimeSlotIdUtils.isValid(timeSlotId)) {
+            throw HttpException.badRequest("Invalid time slot ID: '%s'".formatted(timeSlotId));
+        }
+
+        if (!allowPastSlot && TimeSlotIdUtils.startedAt(timeSlotId).isBefore(LocalDateTime.now())) {
+            throw HttpException.badRequest("Time slot '%s' is in the past".formatted(timeSlotId));
+        }
+    }
 }

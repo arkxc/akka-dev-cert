@@ -7,6 +7,7 @@ import akka.javasdk.view.TableUpdater;
 import akka.javasdk.view.View;
 import io.example.application.ParticipantSlotEntity.Event;
 import java.util.List;
+import java.util.Optional;
 
 @Component(id = "view-participant-slots")
 public class ParticipantSlotsView extends View {
@@ -23,17 +24,8 @@ public class ParticipantSlotsView extends View {
                                                 e.slotId(),
                                                 e.participantId(),
                                                 e.participantType().name(),
-                                                null,
+                                                Optional.empty(),
                                                 "available"));
-                case Event.UnmarkedAvailable e ->
-                        effects()
-                                .updateRow(
-                                        new SlotRow(
-                                                e.slotId(),
-                                                e.participantId(),
-                                                e.participantType().name(),
-                                                null,
-                                                "unavailable"));
                 case Event.Booked e ->
                         effects()
                                 .updateRow(
@@ -41,8 +33,9 @@ public class ParticipantSlotsView extends View {
                                                 e.slotId(),
                                                 e.participantId(),
                                                 e.participantType().name(),
-                                                e.bookingId(),
+                                                Optional.of(e.bookingId()),
                                                 "booked"));
+                case Event.UnmarkedAvailable e -> effects().deleteRow();
                 case Event.Canceled e -> effects().deleteRow();
             };
         }
@@ -52,7 +45,7 @@ public class ParticipantSlotsView extends View {
             String slotId,
             String participantId,
             String participantType,
-            String bookingId,
+            Optional<String> bookingId,
             String status) {}
 
     public record ParticipantStatusInput(String participantId, String status) {}
@@ -61,7 +54,7 @@ public class ParticipantSlotsView extends View {
 
     @Query(
             """
-               SELECT slotId, participantId, participantType, bookingId, status
+               SELECT collect(slotId, participantId, participantType, bookingId, status) AS slots
                FROM view_participant_slots
                WHERE participantId = :participantId
             """)
@@ -71,7 +64,7 @@ public class ParticipantSlotsView extends View {
 
     @Query(
             """
-               SELECT slotId, participantId, participantType, bookingId, status
+               SELECT collect(slotId, participantId, participantType, bookingId, status) AS slots
                FROM view_participant_slots
                WHERE participantId = :participantId AND status = :status
             """)

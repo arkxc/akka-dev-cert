@@ -10,6 +10,8 @@ import io.example.domain.BookingEvent;
 import io.example.domain.Participant;
 import io.example.domain.Participant.ParticipantType;
 import io.example.domain.Timeslot;
+import io.example.utils.TimeSlotIdUtils;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import org.slf4j.Logger;
@@ -26,10 +28,16 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     }
 
     public Effect<Done> markSlotAvailable(Command.MarkSlotAvailable cmd) {
-        // TODO: handle double-marking the slot
+        if (TimeSlotIdUtils.startedAt(entityId).isBefore(LocalDateTime.now())) {
+            return effects().error("Time slot '%s' is in the past".formatted(entityId));
+        }
 
         final var participantId = cmd.participant().id();
         final var participantType = cmd.participant().participantType();
+
+        if (currentState().isWaiting(participantId, participantType)) {
+            return effects().reply(done());
+        }
 
         final var event =
                 new BookingEvent.ParticipantMarkedAvailable(
@@ -45,10 +53,12 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     }
 
     public Effect<Done> unmarkSlotAvailable(Command.UnmarkSlotAvailable cmd) {
-        // TODO: handle unmarking nonexistent slot
-
         final var participantId = cmd.participant().id();
         final var participantType = cmd.participant().participantType();
+
+        if (!currentState().isWaiting(participantId, participantType)) {
+            return effects().reply(done());
+        }
 
         final var event =
                 new BookingEvent.ParticipantUnmarkedAvailable(
@@ -66,6 +76,10 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
     // NOTE: booking a slot should produce 3
     // `ParticipantBooked` events
     public Effect<Done> bookSlot(Command.BookReservation cmd) {
+        if (TimeSlotIdUtils.startedAt(entityId).isBefore(LocalDateTime.now())) {
+            return effects().error("Time slot '%s' is in the past".formatted(entityId));
+        }
+
         final var slot = currentState();
 
         final var bookingId = cmd.bookingId();
@@ -83,7 +97,7 @@ public class BookingSlotEntity extends EventSourcedEntity<Timeslot, BookingEvent
 
         if (!slot.isBookable(studentId, aircraftId, instructorId)) {
             final var error =
-                    "Slot '%s' is not bookable for student '%s', aircraft '%s' and instructor '%s'"
+                    "Time slot '%s' is not bookable for student '%s', aircraft '%s' and instructor '%s'"
                             .formatted(entityId, studentId, aircraftId, instructorId);
 
             return effects().error(error);
